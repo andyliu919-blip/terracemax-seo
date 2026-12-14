@@ -190,6 +190,20 @@ def _compute(url, no_browser):
     opts = Opts()
     opts.no_browser = no_browser
     result = audit_v2.run(url, opts)
+
+    # 首页抓不到就别出报告：429/403 多半是目标站限流或反爬，
+    # 硬出一份 0 分报告会误导客户，也会被当成数据错误。
+    st = result.get("home_status") or 0
+    if st == 0 or st >= 400:
+        detail = result.get("home_error") or ""
+        if st in (403, 429, 503):
+            raise RuntimeError(
+                "目标站点拒绝了诊断请求（HTTP %d），通常是限流或反爬。"
+                "请 1—2 分钟后再试；若持续如此，说明该站对数据中心 IP 做了拦截。%s"
+                % (st, ("（%s）" % detail) if detail else ""))
+        raise RuntimeError("目标站点无法访问（%s）%s"
+                           % (("HTTP %d" % st) if st else "连接失败",
+                              ("：" + detail) if detail else ""))
     fd, tmp = tempfile.mkstemp(suffix=".html")
     os.close(fd)
     try:

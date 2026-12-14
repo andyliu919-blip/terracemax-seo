@@ -87,6 +87,7 @@ def run(url, opts):
     return {
         "url": url, "final_url": hr.final_url, "host": host,
         "started": started, "cert": cert, "browser": browser,
+        "home_status": hr.status, "home_error": hr.error,
         "pages": {k: {"url": v["fetch"].final_url, "status": v["fetch"].status}
                   for k, v in pages.items()},
         "checks": checks, "b2c": b2c, "b2b": b2b,
