@@ -51,9 +51,9 @@ METRICS = {
 }
 
 
-def ck(metric, cid, name, score, maximum, observed, advice="", audience="all", status=None):
+def ck(metric, cid, name, score, maximum, observed, advice="", audience="all", status=None, na=False):
     c = check(cid, name, CATS[[x[0] for x in CATS].index(METRICS[metric][1])][0],
-              score, maximum, observed, advice, status=status)
+              score, maximum, observed, advice, status=status, na=na)
     c["metric"] = metric
     c["metric_name"] = METRICS[metric][0]
     c["audience"] = audience
@@ -106,7 +106,8 @@ def metric_cls(browser):
     cls = d.get("cls")
     if not d.get("available") or cls is None:
         return ck(2, "cls", "CLS 累积布局偏移", 0, 6,
-                  "浏览器层未采集到", "需真实浏览器渲染；检查图片/广告位是否预留尺寸。")
+                  "未采集（云端快速模式无浏览器渲染，已从分母剔除）",
+                  "需真实浏览器渲染；检查图片/广告位是否预留尺寸。", na=True)
     if cls < 0.1: s = 6
     elif cls < 0.25: s = 3
     else: s = 0
@@ -151,9 +152,9 @@ def metric_mobile(browser, home):
     d = browser.get("mobile", {})
     static_ok = bool(home["parser"].viewport)
     if not d.get("available"):
-        return ck(4, "mobile", "移动端友好度", 2 if static_ok else 0, 8,
-                  f"浏览器层未采集；静态 viewport={'有' if static_ok else '无'}",
-                  "需 Edge 渲染手机视口测横向滚动、字号与点击区密度。")
+        return ck(4, "mobile", "移动端友好度", 0, 8,
+                  f"未采集（无浏览器渲染，已从分母剔除）；静态 viewport={'有' if static_ok else '无'}",
+                  "需 Edge 渲染手机视口测横向滚动、字号与点击区密度。", na=True)
     m = d.get("mobile", {})
     overflow = m.get("overflowX", False)
     font_min = m.get("fontMin")
@@ -209,6 +210,11 @@ def metric_headings(home, pages, browser):
 
     d = browser.get("desktop", {})
     hs = d.get("ui", {}).get("headings", [])
+    if not hs:
+        checks.append(ck(6, "h_hierarchy", "H2/H3 不跳级", 0, 2,
+                         "未采集（需真实浏览器渲染，已从分母剔除）",
+                         "标题层级逐级递进，不要从 H2 直接跳 H4。", na=True))
+        return checks
     jump = []
     prev = 0
     for h in hs:
@@ -492,7 +498,8 @@ def metric_fonts(home, pages, browser):
     return [ck(11, "font_family", "字体种类收敛", s1, 4, obs,
                "标题+正文控制在 2 种字体内。"),
             ck(11, "font_size", "同级字号行距一致", s2, 2, obs,
-               "同一级标题在各页保持相同字号与行高，写成 CSS 类复用。")]
+               "同一级标题在各页保持相同字号与行高，写成 CSS 类复用。",
+               na=not hs)]
 
 
 def metric_ui(browser):
@@ -500,7 +507,8 @@ def metric_ui(browser):
     ui = d.get("ui", {})
     if not d.get("available"):
         return ck(12, "ui", "UI 组件统一性", 0, 6,
-                  "浏览器层未采集", "需 Edge 测按钮圆角/边框、卡片比例与图片拉伸。")
+                  "未采集（云端快速模式无浏览器渲染，已从分母剔除）",
+                  "需 Edge 测按钮圆角/边框、卡片比例与图片拉伸。", na=True)
 
     radius = ui.get("btnRadius", [])
     border = ui.get("btnBorder", [])
@@ -775,15 +783,33 @@ def build_checks(home, pages, cert, browser, opts):
 
 
 def summarize(checks, audience):
-    """按口径汇总：audience 为 b2c 或 b2b。"""
+    """按口径汇总：audience 为 b2c 或 b2b。
+
+    未采集（na）的检查不参与分母：云端快速模式没有浏览器内核，
+    CLS / 移动端 / UI 等渲染类指标测不了，把它们按 0 分算会把总分
+    白白拉低十几分。所以按「已采集项的权重和」归一化回 100 分制。
+    """
     scores = {}
+    active_weight = 0
     for key, name, weight in CATS:
         items = [c for c in checks if c["cat"] == key and c["audience"] in ("all", audience)]
-        got = sum(c["score"] for c in items)
-        mx = sum(c["max"] for c in items)
-        scores[key] = {"name": name, "weight": weight, "score": got, "max": mx,
-                       "percent": round(got / mx * 100) if mx else 0,
-                       "weighted": round(got / mx * weight, 1) if mx else 0}
-    total = round(sum(v["weighted"] for v in scores.values()), 1)
+        measured = [c for c in items if not c.get("na")]
+        got = sum(c["score"] for c in measured)
+        mx = sum(c["max"] for c in measured)
+        if mx:
+            active_weight += weight
+            scores[key] = {"name": name, "weight": weight, "score": got, "max": mx,
+                           "percent": round(got / mx * 100),
+                           "weighted": round(got / mx * weight, 1),
+                           "measured": len(measured),
+                           "na": len(items) - len(measured)}
+        else:
+            scores[key] = {"name": name, "weight": weight, "score": 0, "max": 0,
+                           "percent": 0, "weighted": 0.0,
+                           "measured": 0, "na": len(items)}
+    raw = sum(v["weighted"] for v in scores.values())
+    total = round(raw / active_weight * 100, 1) if active_weight else 0.0
     g, gn = grade(total)
-    return {"total": total, "grade": g, "grade_name": gn, "scores": scores}
+    na_total = sum(v["na"] for v in scores.values())
+    return {"total": total, "grade": g, "grade_name": gn, "scores": scores,
+            "na_checks": na_total, "active_weight": active_weight}

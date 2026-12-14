@@ -461,11 +461,14 @@ def pick_sample_pages(sitemap_urls, known_urls, limit=6, base=""):
             out.append((f"{kind}{i}", u))
     return out
 
-def check(cid, name, cat, score, maximum, observed, advice="", status=None):
-    if status is None:
+def check(cid, name, cat, score, maximum, observed, advice="", status=None, na=False):
+    if na:
+        status = "na"
+    elif status is None:
         status = "pass" if score >= maximum else ("warn" if score > 0 else "fail")
     return {"id": cid, "name": name, "cat": cat, "score": score, "max": maximum,
-            "status": status, "observed": str(observed)[:220], "advice": advice}
+            "status": status, "observed": str(observed)[:220], "advice": advice,
+            "na": bool(na)}
 
 
 def grade(total):

@@ -4,7 +4,7 @@
 import html
 import math
 
-STATUS_LABEL = {"pass": "通过", "warn": "部分", "fail": "未通过"}
+STATUS_LABEL = {"pass": "通过", "warn": "部分", "fail": "未通过", "na": "未采集"}
 GRADE_COLOR = {"A": "#2e7d4f", "B": "#5b8c3a", "C": "#c98a1e", "D": "#d2691e", "E": "#c0392b"}
 AUDIENCE_LABEL = {"all": "通用", "b2c": "B2C", "b2b": "B2B"}
 
@@ -69,13 +69,17 @@ def dim_table(s1, s2):
     rows = []
     for k in s1:
         a, b = s1[k], s2[k]
+        a_pct = f"{a['percent']}%" if a.get("max") else "—"
+        b_pct = f"{b['percent']}%" if b.get("max") else "—"
+        a_sc = f"{a['weighted']}/{a['weight']}" if a.get("max") else "未采集"
+        b_sc = f"{b['weighted']}/{b['weight']}" if b.get("max") else "未采集"
         rows.append(f'''
         <tr>
           <td>{esc(a['name'])}</td>
-          <td class="num">{a['percent']}%</td>
-          <td class="num">{a['weighted']}/{a['weight']}</td>
-          <td class="num">{b['percent']}%</td>
-          <td class="num">{b['weighted']}/{b['weight']}</td>
+          <td class="num">{a_pct}</td>
+          <td class="num">{a_sc}</td>
+          <td class="num">{b_pct}</td>
+          <td class="num">{b_sc}</td>
         </tr>''')
     return "".join(rows)
 
@@ -103,7 +107,7 @@ def check_rows(checks):
           <td>{aud_tag}</td>
           <td><span class="pill {st}">{STATUS_LABEL.get(st, st)}</span></td>
           <td><div class="answer">{esc(c['observed'][:120])}</div>{detail}</td>
-          <td class="num">{c['score']}/{c['max']}</td>
+          <td class="num">{'—' if c.get('na') else f"{c['score']}/{c['max']}"}</td>
         </tr>''')
     return "".join(rows)
 
@@ -208,6 +212,13 @@ def render(result, path):
         bstat.append(f'{mode}: {"OK" if d.get("available") else "FAIL"} '
                      + (f'LCP {lcp/1000:.2f}s' if lcp else ''))
 
+    na_count = sum(1 for c in result["checks"] if c.get("na"))
+    na_note = ""
+    if na_count:
+        na_note = (f'<div class="na-note">快速模式：{na_count} 项需真实浏览器渲染的检查'
+                   '（CLS 布局偏移 / 移动端友好度 / UI 组件一致性 / 标题字号）本次未采集，'
+                   '已从分母剔除，总分按已采集项归一化，可与完整诊断横向比较。</div>')
+
     doc = f'''<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -243,6 +254,8 @@ td.num{{text-align:center;white-space:nowrap;color:#5b6b7c}}
 .pill.pass{{background:#e7f4ec;color:#2e7d4f}}
 .pill.warn{{background:#fdf3df;color:#a8761a}}
 .pill.fail{{background:#fdeaea;color:#c0392b}}
+.pill.na{{background:#eef1f5;color:#7b8794}}
+.na-note{{background:#f4f7fb;border:1px solid #dbe4f0;border-left:4px solid #7b8794;border-radius:8px;padding:10px 14px;margin:0 0 16px;font-size:12px;color:#54637a;line-height:1.7}}
 .aud{{display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px}}
 .aud.b2c{{background:#eaf2fb;color:#2e6ba8}} .aud.b2b{{background:#f3ecfa;color:#7b4fa8}}
 .subname{{color:#9aa7b5;font-size:11px;margin-top:1px}}
@@ -275,10 +288,11 @@ footer{{text-align:center;color:#9aa7b5;font-size:12px;margin-top:26px}}
   <div class="sub">四维权重 30/25/20/25 · {n_metrics} 条指标 · {len(result['checks'])} 项检查</div>
 </header>
 
+{na_note}
+
 <div class="card dual">
   {score_card(b2c, 'B2C 电商口径', '价格 / 加购 / 支付图标 / 客户评价')}
-  {score_card(b2b, 'B2B 询盘口径', '询价按钮 / 交期 MOQ / 资质案例')}
-  <div>
+  {score_card(b2b, 'B2B 询盘口径', '询价按钮 / 交期 MOQ / 资质案例')}  <div>
     <div class="cert {'ok' if cert_ok else ''}" style="border-left-width:4px;padding-left:12px">
       <div class="t">HTTPS 证书：{'有效' if cert_ok else '无效 / 已过期'}</div>
       <div class="d">{esc(cert_desc)}</div>
