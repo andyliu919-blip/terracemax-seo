@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🔍 跨境独立站智能诊断</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f9;color:#1d2b3a;font:14px/1.65 -apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif}
+.hero{background:linear-gradient(135deg,#16345a,#1f487c);color:#fff;padding:34px 20px 30px;text-align:center}
+.hero h1{font-size:26px;margin:0 0 8px}
+.hero p{margin:0;color:#c6d6ea;font-size:14px}
+.wrap{max-width:920px;margin:0 auto;padding:26px 20px 60px}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:26px;margin-bottom:18px;box-shadow:0 2px 12px rgba(20,40,70,.04)}
+.mode-title{font-size:15px;font-weight:600;color:#16345a;margin:0 0 12px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.mode{border:2px solid #e2e8f0;border-radius:10px;padding:14px 16px;cursor:pointer;transition:.18s;user-select:none}
+.mode:hover{border-color:#9bb8d8}
+.mode.on{border-color:#1f487c;background:#f2f6fc}
+.mode .t{font-weight:600;color:#16345a}
+.mode .d{font-size:12px;color:#8a98a8;margin-top:3px}
+.mode-desc{background:#f7f9fc;border-radius:8px;padding:10px 14px;font-size:12px;color:#5b6b7c;margin-bottom:18px}
+.mode-desc b{color:#1f487c}
+.input-row{display:flex;gap:10px}
+input[type=text]{flex:1;padding:13px 15px;border:2px solid #e2e8f0;border-radius:9px;font-size:15px;outline:none;transition:.18s}
+input[type=text]:focus{border-color:#1f487c}
+button{padding:13px 22px;border:0;border-radius:9px;background:#1f487c;color:#fff;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap;transition:.18s}
+button:hover{background:#16345a}
+button:disabled{background:#9aa7b5;cursor:not-allowed}
+.opts{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px;color:#8a98a8}
+.opts label{cursor:pointer}
+.status{margin-top:16px;padding:12px 16px;border-radius:8px;font-size:13px;display:none}
+.status.show{display:block}
+.status.run{background:#eef4ff;color:#1f487c}
+.status.err{background:#fdeaea;color:#c0392b}
+.spinner{display:inline-block;width:13px;height:13px;border:2px solid #c6d6ea;border-top-color:#1f487c;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:7px}
+@keyframes spin{to{transform:rotate(360deg)}}
+#result{display:none}
+#result.show{display:block}
+#result iframe{width:100%;border:0;border-radius:10px;min-height:900px;background:#fff}
+.tip{text-align:center;color:#9aa7b5;font-size:12px;margin-top:20px}
+@media(max-width:640px){.modes{grid-template-columns:1fr}.input-row{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="hero">
+  <h1>🔍 跨境独立站智能诊断小工具</h1>
+  <p>输入独立站网址，自动从打开速度、SEO 基建、文案规范、转化信任度四维免费体检</p>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <div class="mode-title">⚙️ 诊断模式选择</div>
+    <div class="modes">
+      <div class="mode on" data-mode="b2b">
+        <div class="t">B2B 外贸询盘站 (OEM/ODM)</div>
+        <div class="d">重点检测企业邮箱域名、UL/ETL/CE/ISO 认证及询盘路径</div>
+      </div>
+      <div class="mode" data-mode="b2c">
+        <div class="t">B2C 跨境零售站 (DTC)</div>
+        <div class="d">重点检测合规政策页与购物结账路径</div>
+      </div>
+    </div>
+    <div class="mode-desc" id="mode-desc"><b>B2B 模式</b>：重点检测企业邮箱域名一致性、行业认证（UL/ETL/CE/ISO）及询盘路径。</div>
+
+    <div class="input-row">
+      <input type="text" id="url" placeholder="请输入要诊断的网址（需包含 http:// 或 https://）" autocomplete="off">
+      <button id="btn">🚀 开始免费诊断</button>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="fast"> 快速模式（跳过浏览器渲染，出结果更快）</label>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div id="result"><iframe id="frame" title="诊断报告"></iframe></div>
+  <div class="tip">四维权重 30/25/20/25 · 19 条指标 · B2C / B2B 双口径</div>
+</div>
+
+<script>
+let mode = "b2b";
+const desc = {
+  b2b: "<b>B2B 模式</b>：重点检测企业邮箱域名一致性、行业认证（UL/ETL/CE/ISO）及询盘路径。",
+  b2c: "<b>B2C 模式</b>：重点检测合规政策页与购物结账路径，以及价格、加购与支付信任。"
+};
+document.querySelectorAll(".mode").forEach(function(el){
+  el.addEventListener("click", function(){
+    document.querySelectorAll(".mode").forEach(function(x){ x.classList.remove("on"); });
+    el.classList.add("on");
+    mode = el.dataset.mode;
+    document.getElementById("mode-desc").innerHTML = desc[mode];
+  });
+});
+
+const btn = document.getElementById("btn");
+const status = document.getElementById("status");
+const result = document.getElementById("result");
+const frame = document.getElementById("frame");
+
+function setStatus(msg, cls){
+  status.className = "status show " + cls;
+  status.innerHTML = msg;
+}
+
+btn.addEventListener("click", function(){
+  let url = document.getElementById("url").value.trim();
+  if(!url){
+    setStatus("❌ 请输入要诊断的网址。", "err");
+    return;
+  }
+  if(!/^https?:\/\//i.test(url)) url = "https://" + url;
+  const fast = document.getElementById("fast").checked ? "1" : "0";
+
+  btn.disabled = true;
+  result.classList.remove("show");
+  setStatus('<span class="spinner"></span>正在诊断 ' + url + ' … 完整诊断约需 1—3 分钟，请稍候', "run");
+
+  const t0 = Date.now();
+  // 线上平台要求所有请求带 sharecode；本地访问时为空
+  const sharecode = new URLSearchParams(location.search).get("sharecode") || "";
+  const basePath = "/api/audit" + (sharecode ? "?sharecode=" + encodeURIComponent(sharecode) : "");
+
+  function readJson(r){
+    return r.text().then(function(t){
+      var d = null;
+      try { d = JSON.parse(t); } catch(e) {}
+      return {ok:r.ok, status:r.status, data:d};
+    });
+  }
+
+  function showDone(d){
+    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+    setStatus("✅ 诊断完成，用时 " + secs + " 秒 · 共 " + d.checks + " 项检查 · B2C " + d.b2c + " 分（" + d.grade_b2c + "） / B2B " + d.b2b + " 分（" + d.grade_b2b + "）", "run");
+    frame.srcdoc = d.html;
+    result.classList.add("show");
+    result.scrollIntoView({behavior:"smooth"});
+  }
+
+  function poll(jobId){
+    return new Promise(function(resolve){
+      function tick(){
+        const sep = basePath.indexOf("?") >= 0 ? "&" : "?";
+        fetch(basePath + sep + "job=" + encodeURIComponent(jobId), {cache:"no-store"})
+          .then(readJson)
+          .then(function(res){
+            if(!res.data){
+              setStatus("❌ 诊断服务响应异常（HTTP " + res.status + "），请稍后重试。", "err");
+              resolve(); return;
+            }
+            if(res.data.status === "done"){ showDone(res.data); resolve(); return; }
+            if(res.data.status === "error"){
+              setStatus("❌ " + (res.data.error || "诊断失败"), "err");
+              resolve(); return;
+            }
+            const el = Math.round((Date.now() - t0) / 1000);
+            setStatus('<span class="spinner"></span>正在诊断 ' + url + ' … 已用 ' + el + ' 秒（完整诊断约 1—3 分钟，请勿关闭页面）', "run");
+            setTimeout(tick, 2000);
+          })
+          .catch(function(){ setTimeout(tick, 3000); });
+      }
+      tick();
+    });
+  }
+
+  fetch(basePath, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({url: url, fast: fast === "1", async: true})
+  })
+    .then(readJson)
+    .then(function(res){
+      if(res.data && res.data.job_id){ return poll(res.data.job_id); }
+      // 兼容同步返回（未启用异步时）
+      if(res.ok && res.data && res.data.html){ showDone(res.data); return; }
+      if(res.data && res.data.error){ setStatus("❌ " + res.data.error, "err"); return; }
+      setStatus("❌ 诊断服务暂时不可用（HTTP " + res.status + "）。可能是本机服务未启动，或请求被网关拦截，请稍后重试。", "err");
+    })
+    .catch(function(e){
+      setStatus("❌ 请求失败：" + (e && e.message ? e.message : e), "err");
+    })
+    .finally(function(){ btn.disabled = false; });
+});
+
+document.getElementById("url").addEventListener("keydown", function(e){
+  if(e.key === "Enter") btn.click();
+});
+
+// 云端没有浏览器内核时，默认勾上快速模式（由服务端告知，失败则保持原样）
+fetch("/api/config", {cache: "no-store"})
+  .then(function(r){ return r.json(); })
+  .then(function(cfg){ if (cfg && cfg.default_fast) document.getElementById("fast").checked = true; })
+  .catch(function(){});
+</script>
+</body>
+</html>

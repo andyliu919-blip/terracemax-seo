@@ -1,0 +1,14 @@
+# 不进镜像的本地杂物
+*.sqlite3
+*.db
+*.log
+logs/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+.dockerignore
+README-deploy.md
+render.yaml
+deploy/
+app.py.bak

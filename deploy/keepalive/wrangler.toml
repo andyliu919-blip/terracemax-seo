@@ -1,0 +1,10 @@
+name = "terracemax-seo-keepalive"
+main = "src/index.js"
+compatibility_date = "2026-12-14"
+
+# 每 10 分钟探一次，避开 Render 免费实例 15 分钟休眠
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+TARGET = "https://terracemax-seo.onrender.com"

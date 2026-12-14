@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: terracemax-seo
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: AUDIT_NO_BROWSER
+        value: "1"
+      - key: AUDIT_MAX_PAGES
+        value: "12"
