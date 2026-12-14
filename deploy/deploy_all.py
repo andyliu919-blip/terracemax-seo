@@ -43,7 +43,11 @@ def env_without_proxy():
     return e
 
 
-def http(method, url, token=None, payload=None, headers=None, timeout=60):
+# 本机环境里 HTTPS_PROXY 指向工具代理，会拦掉 api.render.com（握手超时）——一律直连
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def http(method, url, token=None, payload=None, headers=None, timeout=60, retries=2):
     data = None
     hdrs = {"Accept": "application/json", "User-Agent": "terracemax-deploy/1.0"}
     if payload is not None:
@@ -52,17 +56,24 @@ def http(method, url, token=None, payload=None, headers=None, timeout=60):
     if token:
         hdrs["Authorization"] = "Bearer " + token
     hdrs.update(headers or {})
-    req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            body = r.read().decode("utf-8", "replace")
-            return r.status, (json.loads(body) if body.strip() else None)
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", "replace")
+    last = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
         try:
-            return exc.code, json.loads(body)
-        except Exception:
-            return exc.code, body
+            with _OPENER.open(req, timeout=timeout) as r:
+                body = r.read().decode("utf-8", "replace")
+                return r.status, (json.loads(body) if body.strip() else None)
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", "replace")
+            try:
+                return exc.code, json.loads(body)
+            except Exception:
+                return exc.code, body
+        except Exception as exc:  # 网络抖动：退避重试
+            last = exc
+            if attempt < retries:
+                time.sleep(3 * (attempt + 1))
+    raise RuntimeError("%s %s 失败：%s" % (method, url, last))
 
 
 def run(cmd, cwd=None, check=True):
